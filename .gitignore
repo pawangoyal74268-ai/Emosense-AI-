@@ -1,0 +1,49 @@
+# env
+.env
+.env.*
+!.env.example
+*.local
+server/.env
+
+# SQLite & Databases
+*.db
+*.db-journal
+dev.db
+prisma/*.db
+prisma/*.db-journal
+
+# Migration snapshots & ETL data files (Strict Security)
+*snapshot*.json
+migration_snapshot.json
+prisma/*snapshot*.json
+scripts/*.json
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+base44/.app.jsonc
+backup_phase1/
+backup_phase2/
+backups/
+*.dump

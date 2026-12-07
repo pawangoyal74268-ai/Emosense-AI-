@@ -3,7 +3,7 @@
 // structured cleanly for migration to PostgreSQL via DATABASE_URL.
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { Home, MessageCircle, History, Users, User, Sparkles, HeartHandshake } from "lucide-react";
+import { Home, MessageCircle, History, Users, User, Sparkles, HeartHandshake, PhoneCall } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/AuthContext";
 
@@ -63,6 +63,14 @@ export default function Layout({ children, currentPageName }) {
 
           {/* User profile / Auth button */}
           <div className="flex items-center gap-2">
+            <Link
+              to={createPageUrl("Call")}
+              className="flex h-9 px-3 rounded-full bg-[#DDE8DF] dark:bg-white/10 text-[#245746] dark:text-[#88c5ad] hover:bg-[#245746] hover:text-white text-xs font-bold shadow-2xs transition-all items-center gap-1.5 active:scale-95"
+              title="Start Real-Time Live Companion Call"
+            >
+              <PhoneCall className="w-3.5 h-3.5" />
+              <span>Live Call</span>
+            </Link>
             {!isAuthenticated ? (
               <button
                 onClick={openAuthModal}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -13,13 +13,25 @@ import {
   Trash2,
   Sparkles,
   RefreshCw,
-  AlertCircle
+  AlertCircle,
+  Volume2,
+  Play,
+  Square,
+  Check,
+  Globe,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { createPageUrl } from "@/utils";
 import { useAuth } from "@/lib/AuthContext";
 import apiClient from "@/api/apiClient";
+import {
+  COMPANION_VOICE_CATALOG,
+  DEFAULT_VOICE_SETTINGS,
+  selectBestBrowserVoice,
+  cleanPronunciationForSpeech,
+} from "@/utils/transcriptHelper";
 
 export default function Settings() {
   const { user, isAuthenticated, logout, openAuthModal } = useAuth();
@@ -34,6 +46,22 @@ export default function Settings() {
   const [deletingId, setDeletingId] = useState(null);
   const [isClearing, setIsClearing] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+
+  // AI Voice Identity & Pronunciation state
+  const [voiceSettings, setVoiceSettings] = useState(() => {
+    try {
+      const saved = localStorage.getItem("emosense_voice_settings");
+      if (saved) return { ...DEFAULT_VOICE_SETTINGS, ...JSON.parse(saved) };
+    } catch {}
+    return { ...DEFAULT_VOICE_SETTINGS };
+  });
+  const [activeGenderTab, setActiveGenderTab] = useState(
+    voiceSettings.voiceGender || "female"
+  );
+  const [previewingVoiceId, setPreviewingVoiceId] = useState(null);
+  const [previewingMode, setPreviewingMode] = useState(null); // "neural" | "fallback"
+  const [isSavingVoice, setIsSavingVoice] = useState(false);
+  const audioPreviewRef = useRef(null);
 
   useEffect(() => {
     localStorage.setItem("theme", darkMode ? "dark" : "light");
@@ -65,6 +93,200 @@ export default function Settings() {
   useEffect(() => {
     fetchMemories();
   }, [fetchMemories]);
+
+  // Load user voice preferences from backend if authenticated
+  useEffect(() => {
+    let isMounted = true;
+    const loadVoiceSettings = async () => {
+      if (!isAuthenticated) return;
+      try {
+        const res = await apiClient.voice.getSettings();
+        if (isMounted && res && res.settings) {
+          setVoiceSettings((prev) => {
+            const merged = { ...prev, ...res.settings };
+            try {
+              localStorage.setItem("emosense_voice_settings", JSON.stringify(merged));
+            } catch {}
+            return merged;
+          });
+          if (res.settings.voiceGender) {
+            setActiveGenderTab(res.settings.voiceGender);
+          }
+        }
+      } catch (err) {
+        console.debug("[Settings] Voice settings load notice:", err.message);
+      }
+    };
+    loadVoiceSettings();
+    return () => {
+      isMounted = false;
+      if (audioPreviewRef.current) {
+        audioPreviewRef.current.pause();
+        audioPreviewRef.current = null;
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [isAuthenticated]);
+
+  const stopAllAudioPreviews = useCallback(() => {
+    if (audioPreviewRef.current) {
+      audioPreviewRef.current.pause();
+      audioPreviewRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setPreviewingVoiceId(null);
+    setPreviewingMode(null);
+  }, []);
+
+  const getMatchedFallbackVoice = useCallback(
+    (persona) => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+      const voices = window.speechSynthesis.getVoices();
+      const targetLang =
+        voiceSettings.englishAccent === "en-us"
+          ? "en-US"
+          : voiceSettings.englishAccent === "en-gb"
+          ? "en-GB"
+          : "en-IN";
+      return selectBestBrowserVoice(voices, {
+        targetLang,
+        gender: persona.gender,
+        accent: voiceSettings.englishAccent,
+      });
+    },
+    [voiceSettings.englishAccent]
+  );
+
+  const fallbackBrowserPreview = useCallback(
+    (persona, sampleText) => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        const chosenVoice = getMatchedFallbackVoice(persona);
+        const utterance = new SpeechSynthesisUtterance(sampleText);
+        if (chosenVoice) {
+          utterance.voice = chosenVoice;
+          utterance.lang = chosenVoice.lang;
+        }
+        utterance.rate = voiceSettings.speechSpeed || 1.0;
+        utterance.onend = () => {
+          setPreviewingVoiceId(null);
+          setPreviewingMode(null);
+        };
+        utterance.onerror = () => {
+          setPreviewingVoiceId(null);
+          setPreviewingMode(null);
+        };
+        window.speechSynthesis.speak(utterance);
+      } else {
+        setPreviewingVoiceId(null);
+        setPreviewingMode(null);
+      }
+    },
+    [getMatchedFallbackVoice, voiceSettings.speechSpeed]
+  );
+
+  const handlePlayNeuralPreview = useCallback(
+    async (persona) => {
+      // Toggle off if currently previewing this voice in neural mode
+      if (previewingVoiceId === persona.id && previewingMode === "neural") {
+        stopAllAudioPreviews();
+        return;
+      }
+
+      stopAllAudioPreviews();
+      setPreviewingVoiceId(persona.id);
+      setPreviewingMode("neural");
+      const sampleText = cleanPronunciationForSpeech(persona.samplePhrase, "en-IN");
+
+      try {
+        const res = await apiClient.voice.getPreview({
+          voiceName: persona.name,
+          text: sampleText,
+          speechLanguage: "en-IN",
+        });
+
+        if (res && res.audioBase64) {
+          const audio = new Audio(`data:${res.mimeType || "audio/wav"};base64,${res.audioBase64}`);
+          audioPreviewRef.current = audio;
+          audio.onended = () => {
+            setPreviewingVoiceId(null);
+            setPreviewingMode(null);
+            audioPreviewRef.current = null;
+          };
+          audio.onerror = () => {
+            toast.info("Neural audio playback issue. Switching to browser fallback preview.");
+            fallbackBrowserPreview(persona, sampleText);
+          };
+          await audio.play();
+          return;
+        } else if (res && res.fallback) {
+          toast.info("Gemini TTS in rate-limit cooldown; previewing via local browser fallback voice.");
+          fallbackBrowserPreview(persona, sampleText);
+          return;
+        }
+      } catch (err) {
+        console.warn("[Settings] Gemini voice preview notice:", err.message);
+        toast.info("Gemini TTS unavailable; previewing via local browser fallback voice.");
+      }
+
+      fallbackBrowserPreview(persona, sampleText);
+    },
+    [previewingVoiceId, previewingMode, stopAllAudioPreviews, fallbackBrowserPreview]
+  );
+
+  const handlePlayFallbackPreview = useCallback(
+    (persona) => {
+      // Toggle off if currently previewing this voice in fallback mode
+      if (previewingVoiceId === persona.id && previewingMode === "fallback") {
+        stopAllAudioPreviews();
+        return;
+      }
+
+      stopAllAudioPreviews();
+      setPreviewingVoiceId(persona.id);
+      setPreviewingMode("fallback");
+      const sampleText = cleanPronunciationForSpeech(persona.samplePhrase, "en-IN");
+      const matched = getMatchedFallbackVoice(persona);
+      if (matched) {
+        toast.info(`Playing browser fallback voice: ${matched.name}`);
+      }
+      fallbackBrowserPreview(persona, sampleText);
+    },
+    [previewingVoiceId, previewingMode, stopAllAudioPreviews, getMatchedFallbackVoice, fallbackBrowserPreview]
+  );
+
+  // Maintain alias for any legacy callers
+  const handlePlayPreview = handlePlayNeuralPreview;
+
+  const handleSelectVoice = (persona) => {
+    setVoiceSettings((prev) => ({
+      ...prev,
+      geminiVoice: persona.id,
+      voiceGender: persona.gender,
+      speakingStyle: persona.style || prev.speakingStyle,
+    }));
+  };
+
+  const handleSaveVoiceSettings = async () => {
+    setIsSavingVoice(true);
+    try {
+      localStorage.setItem("emosense_voice_settings", JSON.stringify(voiceSettings));
+      if (isAuthenticated) {
+        await apiClient.voice.updateSettings(voiceSettings);
+      }
+      toast.success(
+        `AI voice saved as ${voiceSettings.geminiVoice} (${voiceSettings.voiceGender === "female" ? "Female" : "Male"})`
+      );
+    } catch (err) {
+      console.error("[Settings] Failed to save voice settings:", err);
+      toast.error("Failed to sync voice settings to account. Stored locally.");
+    } finally {
+      setIsSavingVoice(false);
+    }
+  };
 
   const handleDeleteMemory = async (id) => {
     setDeletingId(id);
@@ -317,6 +539,268 @@ export default function Settings() {
               </div>
             </>
           )}
+        </div>
+      </div>
+
+      {/* AI Voice Identity & Pronunciation Section */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#697681] dark:text-white/50">
+            Voice Identity & Pronunciation
+          </span>
+          <span className="text-[10px] font-semibold text-[#245746] dark:text-[#88c5ad] bg-[#DDE8DF] dark:bg-white/10 px-2 py-0.5 rounded-full">
+            Active: {voiceSettings.geminiVoice} ({voiceSettings.voiceGender === "female" ? "Female" : "Male"})
+          </span>
+        </div>
+
+        <div className="card-wellness p-5 space-y-5">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-[#F7F5F0] dark:bg-white/5 flex items-center justify-center text-[#245746] dark:text-[#88c5ad] flex-shrink-0">
+              <Volume2 className="w-5 h-5" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="font-bold text-xs sm:text-sm text-[#182B2A] dark:text-white">
+                Companion Voice Identity
+              </p>
+              <p className="text-[11px] text-[#697681] dark:text-white/60">
+                Choose a consistent voice persona, gender, and English accent. Persisted across calls and devices.
+              </p>
+            </div>
+          </div>
+
+          {/* Male / Female Gender Selection Tabs */}
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-[#182B2A] dark:text-white">
+              Voice Gender
+            </label>
+            <div className="grid grid-cols-2 gap-2 bg-[#F7F5F0] dark:bg-white/5 p-1 rounded-2xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveGenderTab("female");
+                  if (voiceSettings.voiceGender !== "female") {
+                    setVoiceSettings((prev) => ({
+                      ...prev,
+                      voiceGender: "female",
+                      geminiVoice: "Aoede",
+                    }));
+                  }
+                }}
+                className={`py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+                  activeGenderTab === "female"
+                    ? "bg-white dark:bg-white/15 text-[#245746] dark:text-white shadow-sm"
+                    : "text-[#697681] dark:text-white/60 hover:text-[#182B2A]"
+                }`}
+              >
+                Female Voices
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveGenderTab("male");
+                  if (voiceSettings.voiceGender !== "male") {
+                    setVoiceSettings((prev) => ({
+                      ...prev,
+                      voiceGender: "male",
+                      geminiVoice: "Puck",
+                    }));
+                  }
+                }}
+                className={`py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+                  activeGenderTab === "male"
+                    ? "bg-white dark:bg-white/15 text-[#245746] dark:text-white shadow-sm"
+                    : "text-[#697681] dark:text-white/60 hover:text-[#182B2A]"
+                }`}
+              >
+                Male Voices
+              </button>
+            </div>
+          </div>
+
+          {/* Voice Personas Grid */}
+          <div className="space-y-2.5">
+            <label className="text-xs font-bold text-[#182B2A] dark:text-white">
+              Available {activeGenderTab === "female" ? "Female" : "Male"} Voices
+            </label>
+            <div className="space-y-2">
+              {COMPANION_VOICE_CATALOG.filter((v) => v.gender === activeGenderTab).map((persona) => {
+                const isSelected = voiceSettings.geminiVoice === persona.id;
+                const isNeuralPreviewing = previewingVoiceId === persona.id && previewingMode === "neural";
+                const isFallbackPreviewing = previewingVoiceId === persona.id && previewingMode === "fallback";
+                const fallbackVoice = getMatchedFallbackVoice(persona);
+
+                return (
+                  <div
+                    key={persona.id}
+                    onClick={() => handleSelectVoice(persona)}
+                    className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      isSelected
+                        ? "border-[#245746] bg-[#DDE8DF]/30 dark:bg-[#245746]/20 dark:border-[#88c5ad]"
+                        : "border-[#E9EAE7] dark:border-white/10 hover:border-[#245746]/40 bg-white dark:bg-white/5"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div
+                        className={`w-5 h-5 rounded-full flex items-center justify-center mt-0.5 border flex-shrink-0 transition-colors ${
+                          isSelected
+                            ? "border-[#245746] bg-[#245746] text-white dark:border-[#88c5ad] dark:bg-[#88c5ad] dark:text-[#182B2A]"
+                            : "border-[#697681]/40"
+                        }`}
+                      >
+                        {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="font-bold text-xs sm:text-sm text-[#182B2A] dark:text-white">
+                            {persona.title}
+                          </p>
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#F7F5F0] dark:bg-white/10 text-[#697681] dark:text-white/60">
+                            {persona.style}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#697681] dark:text-white/60 mt-0.5 line-clamp-1">
+                          {persona.description}
+                        </p>
+                        {fallbackVoice && (
+                          <p className="text-[10px] text-gray-500 dark:text-white/50 mt-0.5 flex items-center gap-1 font-mono">
+                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            Fallback Voice: {fallbackVoice.name}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-shrink-0 self-end sm:self-auto">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handlePlayNeuralPreview(persona);
+                        }}
+                        className={`h-8 px-2.5 rounded-xl text-xs font-bold gap-1 transition-colors ${
+                          isNeuralPreviewing
+                            ? "bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-950/40 dark:border-rose-800"
+                            : "border-[#E9EAE7] dark:border-white/10 text-[#245746] dark:text-[#88c5ad] hover:bg-[#DDE8DF]/40"
+                        }`}
+                        title="Preview Gemini neural voice"
+                        aria-label={`Preview ${persona.name} neural voice`}
+                      >
+                        {isNeuralPreviewing ? (
+                          <>
+                            <Square className="w-3 h-3 fill-current" />
+                            <span>Stop</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3 h-3 fill-current" />
+                            <span>Neural</span>
+                          </>
+                        )}
+                      </Button>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handlePlayFallbackPreview(persona);
+                        }}
+                        className={`h-8 px-2.5 rounded-xl text-xs font-semibold gap-1 transition-colors ${
+                          isFallbackPreviewing
+                            ? "bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:border-amber-800"
+                            : "border-[#E9EAE7] dark:border-white/10 text-gray-600 dark:text-white/70 hover:bg-gray-100 dark:hover:bg-white/10"
+                        }`}
+                        title="Preview local browser fallback voice"
+                        aria-label={`Preview ${persona.name} browser fallback voice`}
+                      >
+                        {isFallbackPreviewing ? (
+                          <>
+                            <Square className="w-2.5 h-2.5 fill-current" />
+                            <span>Stop</span>
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="w-3 h-3" />
+                            <span>Fallback</span>
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Accent & Language Preferences */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#E9EAE7] dark:border-white/10">
+            {/* English Accent Preference */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-[#182B2A] dark:text-white flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5 text-[#245746] dark:text-[#88c5ad]" />
+                English Accent Preference
+              </label>
+              <select
+                value={voiceSettings.englishAccent || "auto"}
+                onChange={(e) =>
+                  setVoiceSettings((prev) => ({
+                    ...prev,
+                    englishAccent: e.target.value,
+                  }))
+                }
+                className="w-full text-xs font-medium py-2 px-3 rounded-xl bg-white dark:bg-white/10 border border-[#E9EAE7] dark:border-white/10 text-[#182B2A] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#245746]"
+              >
+                <option value="auto">Auto (Language-Appropriate)</option>
+                <option value="en-IN">Indian English (en-IN)</option>
+                <option value="en-US">American English (en-US)</option>
+                <option value="en-GB">British English (en-GB)</option>
+              </select>
+            </div>
+
+            {/* Speaking Style */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-[#182B2A] dark:text-white flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#245746] dark:text-[#88c5ad]" />
+                Speaking Style Delivery
+              </label>
+              <select
+                value={voiceSettings.speakingStyle || "natural"}
+                onChange={(e) =>
+                  setVoiceSettings((prev) => ({
+                    ...prev,
+                    speakingStyle: e.target.value,
+                  }))
+                }
+                className="w-full text-xs font-medium py-2 px-3 rounded-xl bg-white dark:bg-white/10 border border-[#E9EAE7] dark:border-white/10 text-[#182B2A] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#245746]"
+              >
+                <option value="natural">Natural (Conversational)</option>
+                <option value="warm">Warm (Empathetic & Soothing)</option>
+                <option value="professional">Professional (Clear & Articulate)</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Multilingual Pronunciation Notice */}
+          <div className="p-3 rounded-xl bg-[#F7F5F0] dark:bg-white/5 border border-[#E9EAE7] dark:border-white/10 text-[11px] text-[#697681] dark:text-white/60 leading-relaxed">
+            <p>
+              <strong>Multilingual Delivery:</strong> For Hindi (Devanagari) and Hinglish code-switching, the companion uses native phoneme delivery without forcing an unnatural English accent.
+            </p>
+          </div>
+
+          {/* Save Voice Settings Button */}
+          <div className="flex justify-end pt-2">
+            <Button
+              onClick={handleSaveVoiceSettings}
+              disabled={isSavingVoice}
+              className="rounded-2xl bg-[#245746] hover:bg-[#1d4839] text-white text-xs font-bold h-10 px-5 gap-1.5 shadow-sm"
+            >
+              <Check className="w-4 h-4" />
+              {isSavingVoice ? "Saving Preference..." : "Save Voice Identity"}
+            </Button>
+          </div>
         </div>
       </div>
 

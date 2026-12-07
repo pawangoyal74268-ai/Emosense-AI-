@@ -43,10 +43,10 @@ import { cn } from "@/lib/utils";
 const ACTIVE_CHAT_SESSION_KEY = "emosense_active_chat_session";
 
 const quickSuggestions = [
-  "I've been feeling quite stressed lately",
-  "How can I sleep better tonight?",
-  "Help me structure a study schedule",
-  "Explain how asynchronous programming works",
+  "Yo buddy, what's up?",
+  "I've been feeling overwhelmed and burned out",
+  "Help me stay disciplined with my daily goals",
+  "Can you explain how asynchronous code works step by step?",
 ];
 
 /** @type {import("@/types").ChatMessageItem} */
@@ -54,7 +54,7 @@ const INITIAL_GREETING = {
   id: "welcome-1",
   role: "assistant",
   content:
-    "Hello! I'm EmoSense AI, your warm, thoughtful conversational companion. 🌿\n\nI can help with general questions, concepts, studying, writing, and everyday tasks, while also offering empathetic wellness support whenever you want to reflect. How can I help you today?",
+    "Hey there! I'm EmoSense, your personal AI companion. 🌿\n\nWhether you want to catch up like friends, talk through something stressful, get coached on discipline and goals, or learn a tricky concept step by step—I'm here for you. What's on your mind today?",
   createdAt: new Date().toISOString(),
   suggestedActions: [],
 };
@@ -781,7 +781,7 @@ export default function Chat() {
             </div>
             <div>
               <h1 className="font-heading font-bold text-sm text-[#182B2A] dark:text-white flex items-center gap-1.5">
-                <span>EmoSense Assistant</span>
+                <span>EmoSense Companion</span>
               </h1>
               <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -811,12 +811,22 @@ export default function Chat() {
           <button
             type="button"
             onClick={handleOpenVoiceMode}
-            className="h-8 px-3 rounded-full bg-[#245746] hover:bg-[#1d4839] text-white text-[11px] font-bold transition-all flex items-center gap-1.5 shadow-xs active:scale-95"
-            title="Start conversational voice companion"
+            className="h-8 px-2.5 sm:px-3 rounded-full bg-white dark:bg-white/10 hover:bg-[#F7F5F0] dark:hover:bg-white/20 text-[#182B2A] dark:text-white border border-[#E9EAE7] dark:border-white/10 text-[11px] font-bold transition-all flex items-center gap-1.5 shadow-xs active:scale-95"
+            title="Start conversational voice mode"
           >
-            <Headphones className="w-3.5 h-3.5 text-[#DDE8DF]" />
-            <span className="hidden sm:inline">Voice Mode</span>
+            <Headphones className="w-3.5 h-3.5 text-[#245746] dark:text-[#88c5ad]" />
+            <span className="hidden sm:inline">Voice</span>
           </button>
+
+          {/* Real-Time Live Companion Call Launcher */}
+          <Link
+            to={createPageUrl("Call")}
+            className="h-8 px-3 rounded-full bg-[#245746] hover:bg-[#1d4839] text-white text-[11px] font-bold transition-all flex items-center gap-1.5 shadow-xs active:scale-95"
+            title="Start real-time voice + AI avatar companion call"
+          >
+            <PhoneCall className="w-3.5 h-3.5 text-[#DDE8DF]" />
+            <span>Live Call</span>
+          </Link>
 
           {hasUserMessages && (
             <button
@@ -987,7 +997,7 @@ export default function Chat() {
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="Message EmoSense... share what's on your mind"
+              placeholder="Message your companion... casual chat, venting, goals, or learning"
               disabled={isTyping}
               className="flex-1 px-4 py-3 bg-transparent text-xs sm:text-sm text-[#182B2A] dark:text-white placeholder:text-[#697681]/60 focus:outline-none min-h-[44px]"
             />

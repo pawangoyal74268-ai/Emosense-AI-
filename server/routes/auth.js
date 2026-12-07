@@ -9,7 +9,10 @@ import {
   clearAuthCookie,
   sanitizeUser,
   requireAuth,
+  extractToken,
 } from "../middleware/auth.js";
+import memoryService from "../services/memoryService.js";
+import aiService from "../services/aiService.js";
 
 const router = express.Router();
 
@@ -143,6 +146,19 @@ router.post("/login", async (req, res, next) => {
  */
 router.post("/demo-login", async (req, res, next) => {
   try {
+    const isProduction = process.env.NODE_ENV === "production";
+    const allowDemoLogin = process.env.ALLOW_DEMO_LOGIN === "true";
+
+    if (isProduction && !allowDemoLogin) {
+      return res.status(403).json({
+        success: false,
+        error: {
+          code: "DEMO_LOGIN_DISABLED",
+          message: "Demo login is disabled in production environments.",
+        },
+      });
+    }
+
     const demoEmail = "demo.user@emosense.ai";
     let user = await prisma.user.findUnique({
       where: { email: demoEmail },
@@ -183,6 +199,7 @@ router.get("/me", requireAuth, async (req, res) => {
   res.json({
     success: true,
     user: req.user,
+    token: extractToken(req),
   });
 });
 
@@ -266,6 +283,95 @@ router.post("/logout", (req, res) => {
     success: true,
     message: "Logged out successfully.",
   });
+});
+
+/**
+ * GET /api/auth/voice-settings
+ * Retrieves the authenticated user's persisted voice preferences.
+ */
+router.get("/voice-settings", requireAuth, async (req, res, next) => {
+  try {
+    const settings = await memoryService.getUserVoiceSettings(req.userId);
+    res.json({
+      success: true,
+      settings,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PUT /api/auth/voice-settings
+ * Updates and persists voice preferences for the authenticated user.
+ */
+router.put("/voice-settings", requireAuth, async (req, res, next) => {
+  try {
+    const validated = z
+      .object({
+        voiceGender: z.enum(["female", "male"]).optional(),
+        geminiVoice: z.enum(["Aoede", "Kore", "Puck", "Charon", "Fenrir"]).optional(),
+        speakingStyle: z.enum(["natural", "warm", "professional"]).optional(),
+        englishAccent: z.enum(["auto", "en-IN", "en-US", "en-GB"]).optional(),
+        speechSpeed: z.number().min(0.7).max(1.3).optional(),
+      })
+      .parse(req.body);
+
+    const updated = await memoryService.setUserVoiceSettings(req.userId, validated);
+    res.json({
+      success: true,
+      message: "Voice settings updated successfully.",
+      settings: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/auth/voice-preview
+ * Synthesizes a real audio sample for the requested voice persona with fallback.
+ */
+router.post("/voice-preview", async (req, res, next) => {
+  try {
+    const { voiceName, text, speechLanguage } = req.body || {};
+    const sampleText = (
+      text ||
+      "Hello! I am your EmoSense companion. I am here to listen, support, and reflect with you anytime."
+    ).trim();
+
+    const targetVoice = ["Aoede", "Kore", "Puck", "Charon", "Fenrir"].includes(voiceName)
+      ? voiceName
+      : "Kore";
+
+    const speechResult = await aiService.generateSpeechAudio(sampleText, {
+      voiceName: targetVoice,
+      speechLanguage: speechLanguage || "en-IN",
+      isLiveCall: false,
+    });
+
+    if (speechResult && speechResult.audioBase64) {
+      return res.json({
+        success: true,
+        audioBase64: speechResult.audioBase64,
+        mimeType: speechResult.mimeType || "audio/wav",
+        provider: speechResult.provider || "google-gemini-tts",
+        voiceName: targetVoice,
+        fallback: false,
+      });
+    }
+
+    // Graceful fallback response when Gemini TTS rate-limits or is offline
+    return res.json({
+      success: true,
+      audioBase64: null,
+      voiceName: targetVoice,
+      fallback: true,
+      message: "Gemini TTS currently in cooldown; client should preview using matching browser voice.",
+    });
+  } catch (error) {
+    next(error);
+  }
 });
 
 export default router;

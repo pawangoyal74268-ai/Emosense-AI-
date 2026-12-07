@@ -12,6 +12,12 @@ dev.db
 prisma/*.db
 prisma/*.db-journal
 
+# Migration snapshots & ETL data files (Strict Security)
+*snapshot*.json
+migration_snapshot.json
+prisma/*snapshot*.json
+scripts/*.json
+
 # Logs
 logs
 *.log
@@ -37,4 +43,7 @@ dist-ssr
 *.sw?
 
 base44/.app.jsonc
-
+backup_phase1/
+backup_phase2/
+backups/
+*.dump

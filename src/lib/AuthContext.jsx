@@ -25,6 +25,9 @@ export const AuthProvider = ({ children }) => {
       if (res && res.user) {
         setUser(res.user);
         setIsAuthenticated(true);
+        if (res.token) {
+          apiClient.auth.setToken(res.token);
+        }
         setAuthError(null);
       } else {
         setUser(null);

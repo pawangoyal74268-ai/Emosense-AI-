@@ -55,11 +55,17 @@ export function errorHandler(err, req, res, next) {
   const statusCode = err.status || err.statusCode || 500;
   const isDev = process.env.NODE_ENV === "development";
 
+  // In production, mask internal server error details to prevent information leakage
+  const clientMessage =
+    !isDev && statusCode >= 500
+      ? "An unexpected internal server error occurred. Please try again later."
+      : (err.message || "An unexpected server error occurred");
+
   res.status(statusCode).json({
     success: false,
     error: {
-      code: err.code || "INTERNAL_SERVER_ERROR",
-      message: err.message || "An unexpected server error occurred",
+      code: err.code || (statusCode >= 500 ? "INTERNAL_SERVER_ERROR" : "REQUEST_FAILED"),
+      message: clientMessage,
       ...(isDev && err.stack ? { stack: err.stack } : {}),
     },
   });

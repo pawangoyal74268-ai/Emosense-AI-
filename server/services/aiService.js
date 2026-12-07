@@ -409,7 +409,7 @@ function localAnalyzeText(text) {
  * - Technical & detailed queries: structured answers with code or plans
  * - Memory queries: recalls stored facts or confirms when none are stored
  */
-function localGenerateReply(userMessage, history = [], options = {}) {
+export function localGenerateReply(userMessage, history = [], options = {}) {
   const normalized = (userMessage || "").trim().toLowerCase();
   const analysis = localAnalyzeText(userMessage);
   const mood = analysis.dominant_mood;
@@ -442,10 +442,41 @@ function localGenerateReply(userMessage, history = [], options = {}) {
     normalized.includes("what are my goals") ||
     normalized.includes("do you remember") ||
     normalized.includes("tell me about myself") ||
-    normalized.includes("my background");
+    normalized.includes("my background") ||
+    normalized.includes("kind of pet") ||
+    normalized.includes("what pet") ||
+    normalized.includes("my pet") ||
+    normalized.includes("have a pet");
 
   if (isMemoryQuery) {
     if (memories.length > 0) {
+      const asksPet =
+        normalized.includes("pet") ||
+        normalized.includes("dog") ||
+        normalized.includes("cat");
+
+      if (asksPet) {
+        const petMem = memories.find(
+          (m) =>
+            m.content.toLowerCase().includes("pet") ||
+            m.content.toLowerCase().includes("dog") ||
+            m.content.toLowerCase().includes("cat")
+        );
+        if (petMem) {
+          return {
+            reply: `You mentioned that ${petMem.content}.`,
+            detectedMood: "calm",
+            detectedStress: 2,
+            suggestedActions: [],
+          };
+        }
+        return {
+          reply: "I don't have any saved memories about you having a pet yet. If you have one, I'd love to hear about them!",
+          detectedMood: "calm",
+          detectedStress: 2,
+          suggestedActions: [],
+        };
+      }
       const projectMem = memories.find(
         (m) =>
           m.category === "project" ||
@@ -513,8 +544,143 @@ function localGenerateReply(userMessage, history = [], options = {}) {
     }
   }
 
-  // 2. Greetings & Social Openers: strictly ONE short sentence
-  if (normalized === "hi" || normalized === "hey" || normalized === "yo") {
+  // 2. Hindi & Hinglish Greetings & Banter
+  if (
+    normalized === "namaste" ||
+    normalized.startsWith("namaste") ||
+    normalized === "namaskar" ||
+    normalized.startsWith("namaskar") ||
+    normalized === "pranam"
+  ) {
+    return {
+      reply: options.isLiveCall
+        ? "Namaste! Kaise hain aap? Aaj aapka din kaisa chal raha hai?"
+        : "Namaste! 🙏 Kaise hain aap? Aaj aapka din kaisa chal raha hai?",
+      detectedMood: "calm",
+      detectedStress: 2,
+      suggestedActions: [],
+    };
+  }
+
+  if (
+    normalized.includes("kya haal hai") ||
+    normalized.includes("kaise ho") ||
+    normalized.includes("kya chal raha hai") ||
+    normalized.includes("kaisa chal raha hai") ||
+    normalized.includes("kaisa hai") ||
+    normalized.includes("sab theek")
+  ) {
+    return {
+      reply: "Sab badhiya! Aap batao, aaj kaisa chal raha hai sab kuch?",
+      detectedMood: "happy",
+      detectedStress: 2,
+      suggestedActions: [],
+    };
+  }
+
+  if (
+    normalized === "theek hoon" ||
+    normalized === "badhiya hoon" ||
+    normalized === "main theek hoon" ||
+    normalized.includes("sab theek hai") ||
+    normalized.includes("theek chal raha hai")
+  ) {
+    return {
+      reply: "Yeh sunkar bohot accha laga! Aaj kuch khaas ya naya chal raha hai?",
+      detectedMood: "happy",
+      detectedStress: 2,
+      suggestedActions: [],
+    };
+  }
+
+  // Hindi & Hinglish Emotional Sharing & Venting
+  if (
+    normalized.includes("stress ho raha") ||
+    normalized.includes("tension ho rahi") ||
+    normalized.includes("bohot tension") ||
+    normalized.includes("bohot pareshan") ||
+    normalized.includes("pareshan hoon") ||
+    normalized.includes("chinta ho rahi") ||
+    normalized.includes("anxiety ho rahi") ||
+    normalized.includes("mood kharab hai") ||
+    normalized.includes("mood off hai") ||
+    normalized.includes("udaas hoon")
+  ) {
+    return {
+      reply: "Main samajh sakta hoon, aisi situations mein pareshani hona bilkul normal hai. Kya baat aapko sabse zyada tension de rahi hai? Main sun raha hoon.",
+      detectedMood: "anxious",
+      detectedStress: 7,
+      suggestedActions: [],
+    };
+  }
+
+  if (
+    normalized.includes("thak gaya hoon") ||
+    normalized.includes("thak gayi hoon") ||
+    normalized.includes("exhausted hoon") ||
+    normalized.includes("neend nahi aa rahi") ||
+    normalized.includes("bohot thak")
+  ) {
+    return {
+      reply: "Itna kaam aur stress ke baad thakan hona bilkul laazmi hai. Thoda sa paani piyo aur comfortable hoke rest karo. Aaj kis cheez ne sabse zyada thaka diya?",
+      detectedMood: "stressed",
+      detectedStress: 6,
+      suggestedActions: [],
+    };
+  }
+
+  // Hindi & Hinglish Teaching & Coaching
+  if (
+    normalized.includes("loops samjhao") ||
+    normalized.includes("loop samjhao") ||
+    normalized.includes("python loops kya") ||
+    normalized.includes("loops kya hote")
+  ) {
+    return {
+      reply: options.isLiveCall
+        ? "Python mein loops kisi code ko baar baar chalane ke liye use hote hain. Jaise for loop jab kisi list par iterate karna ho, aur while loop jab tak koi condition true rahe. Kya aap kisi specific loop ka example dekhna chahte hain?"
+        : "Python mein loops kisi code block ko baar baar chalane ke liye use hote hain:\n\n1. **`for` loop**: List ya sequence ke items par iterate karne ke liye.\n2. **`while` loop**: Jab tak koi condition True rahe tab tak chalane ke liye.\n\nKya aap kisi specific loop ka code example dekhna chahte hain?",
+      detectedMood: "neutral",
+      detectedStress: 2,
+      suggestedActions: seeksAdvice ? ["For loop example", "While loop example"] : [],
+    };
+  }
+
+  if (
+    normalized.includes("exam ki tayari") ||
+    normalized.includes("exam ki taiyari") ||
+    normalized.includes("discipline kaise") ||
+    normalized.includes("padhai kaise karun") ||
+    normalized.includes("padhai mein mann")
+  ) {
+    return {
+      reply: "Sabse accha tareeqa hai chote aur realistic steps lena. Pehle 25 minute ka ek single focused study slot banao, aur uske baad 5 minute ka break lo. Aapka sabse pehla focus kis topic par hai?",
+      detectedMood: "calm",
+      detectedStress: 3,
+      suggestedActions: seeksAdvice ? ["25-minute Pomodoro routine", "Prioritize tough subjects"] : [],
+    };
+  }
+
+  // 2. Casual Friend & Social Openers: strictly ONE short sentence
+  if (
+    normalized.includes("yo buddy") ||
+    normalized.startsWith("yo buddy") ||
+    normalized.includes("sup buddy") ||
+    normalized.includes("what's up") ||
+    normalized.includes("whats up") ||
+    normalized === "yo" ||
+    normalized.startsWith("yo ") ||
+    normalized === "sup" ||
+    normalized.startsWith("sup ")
+  ) {
+    return {
+      reply: "Yo buddy, what's up? 😊 Good to catch up—what's going on with you today?",
+      detectedMood: "happy",
+      detectedStress: 1,
+      suggestedActions: [],
+    };
+  }
+  if (normalized === "hi" || normalized === "hey") {
     return {
       reply: "Hey! 😊 How's your day going?",
       detectedMood: "calm",
@@ -570,6 +736,69 @@ function localGenerateReply(userMessage, history = [], options = {}) {
     };
   }
 
+  // 4. Practical Coach: Goals, Discipline, Motivation, Decisions
+  if (
+    normalized.includes("stay disciplined") ||
+    normalized.includes("help with discipline") ||
+    normalized.includes("stay motivated") ||
+    normalized.includes("keep me accountable") ||
+    normalized.includes("coach me") ||
+    normalized.includes("make a decision") ||
+    normalized.includes("struggling with discipline") ||
+    normalized.includes("struggling with motivation")
+  ) {
+    return {
+      reply: "Let's break this down into something real and achievable today. Discipline isn't about brute willpower; it's about making the first step small enough that resistance drops. What is one specific thing you want to focus on right now, and what's the smallest 15-minute slice we can start with?",
+      detectedMood: "neutral",
+      detectedStress: 3,
+      suggestedActions: [
+        "Break the goal into 15-minute blocks",
+        "Identify the primary blocker",
+        "Set a simple daily trigger",
+      ],
+    };
+  }
+
+  // 5. Patient Teacher: Explaining concepts simply when user is confused
+  if (
+    normalized.includes("don't understand") ||
+    normalized.includes("dont understand") ||
+    normalized.includes("more simply") ||
+    normalized.includes("explain simply") ||
+    normalized.includes("simpler") ||
+    normalized.includes("still confused")
+  ) {
+    return {
+      reply: "No worries at all! Let's think of it with a simple analogy: imagine ordering coffee at a cafe. In synchronous code, the barista stops everything and makes the whole line wait until one cup brews. In asynchronous code, they give you a buzzer and take the next person's order while yours brews. When your coffee is ready, your buzzer sounds! Does that picture make it feel clearer?",
+      detectedMood: "calm",
+      detectedStress: 2,
+      suggestedActions: [
+        "Tell me about the buzzer (callbacks/promises)",
+        "Show a quick code snippet",
+      ],
+    };
+  }
+
+  // 6. Supportive Listener: Emotional Venting without unsolicited advice
+  if (
+    !seeksAdvice &&
+    (normalized.includes("feeling really sad") ||
+      normalized.includes("feeling sad") ||
+      normalized.includes("feeling down") ||
+      normalized.includes("really down") ||
+      normalized.includes("feeling overwhelmed") ||
+      normalized.includes("exhausted and burned out") ||
+      normalized.includes("burned out from work") ||
+      normalized.includes("never catch up on rest"))
+  ) {
+    return {
+      reply: "I hear you, and I'm really sorry you're carrying so much right now. I can't know exactly what it feels like for you, but that exhaustion is genuinely heavy to hold. I'm right here with you to listen if you want to let it out.",
+      detectedMood: "sad",
+      detectedStress: 7,
+      suggestedActions: [],
+    };
+  }
+
   // 4. Emotional Sharing: brief empathy first, continuing dialogue naturally
   if (normalized.includes("worried about my exams") || normalized.includes("worried about exams")) {
     return {
@@ -604,6 +833,14 @@ function localGenerateReply(userMessage, history = [], options = {}) {
     normalized.includes("python loop") ||
     (normalized.includes("explain") && normalized.includes("loop") && normalized.includes("python"))
   ) {
+    if (options.isLiveCall) {
+      return {
+        reply: "In Python, loops let you repeat actions automatically. A for loop is great for going through a list of items one by one, while a while loop keeps running as long as a certain condition stays true. Would you like a quick example of a for loop or a while loop?",
+        detectedMood: "neutral",
+        detectedStress: 2,
+        suggestedActions: [],
+      };
+    }
     return {
       reply: "In Python, loops let you execute a block of code repeatedly:\n\n### 1. `for` Loop (Iterating over a collection or range):\n```python\n# Iterating over a list\nfruits = [\"apple\", \"banana\", \"cherry\"]\nfor fruit in fruits:\n    print(f\"Enjoy a {fruit}!\")\n\n# Using range(start, stop)\nfor i in range(1, 4):\n    print(f\"Count: {i}\")\n```\n\n### 2. `while` Loop (Repeats while condition is True):\n```python\ncount = 1\nwhile count <= 3:\n    print(f\"Step {count}\")\n    count += 1\n```\n\nUse `for` when iterating over collections or known sequences, and `while` when repeating until an external condition changes.",
       detectedMood: "neutral",
@@ -627,7 +864,19 @@ function localGenerateReply(userMessage, history = [], options = {}) {
   }
 
   // 8. JavaScript async/await explanation
-  if (normalized.includes("async/await") || normalized.includes("async await")) {
+  if (
+    normalized.includes("async/await") ||
+    normalized.includes("async await") ||
+    (normalized.includes("async") && normalized.includes("await"))
+  ) {
+    if (options.isLiveCall) {
+      return {
+        reply: "In JavaScript, async and await help you handle operations that take time, like fetching data from a server, without freezing your application. An async function always returns a promise, and await pauses execution inside that function until the promise settles. It makes asynchronous code read just like regular step-by-step code.",
+        detectedMood: "neutral",
+        detectedStress: 2,
+        suggestedActions: [],
+      };
+    }
     return {
       reply: "In JavaScript, `async/await` lets you write asynchronous Promise-based code that reads sequentially like synchronous code. Functions marked `async` always return a Promise, and `await` pauses execution inside that function until the Promise settles.\n\nExample:\n```javascript\nasync function loadData() {\n  const response = await fetch('/api/data');\n  const data = await response.json();\n  return data;\n}\n```",
       detectedMood: "neutral",
@@ -646,7 +895,7 @@ function localGenerateReply(userMessage, history = [], options = {}) {
     normalized.includes("what is emosense")
   ) {
     return {
-      reply: "I'm EmoSense AI, your warm, intelligent, and thoughtful conversational companion. I can discuss ordinary topics, answer questions, help with studying, writing, or programming, while also offering empathetic wellness support when you want to reflect.",
+      reply: "I'm EmoSense AI, your personal AI companion. I can be a casual friend to talk with, a supportive listener when you need to vent, a practical coach to keep you disciplined on your goals, or a patient teacher to explain difficult concepts step by step. What would you like to explore today?",
       detectedMood: "neutral",
       detectedStress: 2,
       suggestedActions: [],
@@ -861,6 +1110,41 @@ function localGenerateAssessmentReport(transcript = []) {
   };
 }
 
+// In-memory circuit breaker and diagnostic state for Google Gemini TTS rate limits (429)
+let ttsCooldownUntil = 0;
+let lastTtsDiagnostics = {
+  lastAttemptAt: 0,
+  lastSuccess: false,
+  lastModel: null,
+  lastVoice: null,
+  lastFailureReason: null,
+  cooldownActive: false,
+};
+
+/**
+ * Encapsulates raw Linear PCM 16-bit audio in a standard 44-byte RIFF WAVE container.
+ */
+export function pcmToWav(pcmBuffer, sampleRate = 24000, numChannels = 1) {
+  if (!pcmBuffer) return Buffer.alloc(0);
+  const buf = Buffer.isBuffer(pcmBuffer) ? pcmBuffer : Buffer.from(pcmBuffer);
+  if (buf.length === 0) return Buffer.alloc(0);
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + buf.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20); // PCM format
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * numChannels * 2, 28);
+  header.writeUInt16LE(numChannels * 2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(buf.length, 40);
+  return Buffer.concat([header, buf]);
+}
+
 /**
  * Main Service API for Stage 4A Text Analysis
  */
@@ -1018,33 +1302,54 @@ Input text: "${text.substring(0, 4000)}"`,
         .join("\n\n");
 
       const memoryBlock = memories.length > 0
-        ? `Relevant Long-Term Memories (from previous sessions with this user):\n${memories.map((m) => `• [${m.category || "fact"}] ${m.content}`).join("\n")}\n(Note: Personalize naturally using these memories. When the user asks about their project, what they are building, or what they are learning, answer directly from these memories.)\n\n`
+        ? `Relevant Long-Term Memories (from previous sessions with this user):\n${memories.map((m) => `• [${m.category || "fact"}] ${m.content}`).join("\n")}\n\n`
         : "";
 
-      const prompt = `You are EmoSense AI, a warm, intelligent, thoughtful conversational companion. You can help with general questions and everyday tasks while also offering empathetic emotional-wellness support when appropriate. Listen carefully, understand context, speak naturally, and adapt your response length and tone to what the user actually says.
+      const prompt = `You are EmoSense AI, a personalized, thoughtful, highly adaptive AI companion. You feel like a friendly, natural conversation partner rather than a rigid or formal chatbot. You seamlessly adapt across four distinct companion roles depending on what the user needs in this moment:
 
-${memoryBlock}Conversational Behavior & Adaptive Response Length Rules:
-1. Long-Term Memory Usage (Critical):
-   - When the user asks what project they are building or working on, what they are learning or studying, or what you remember about them, directly and accurately answer using the Relevant Long-Term Memories provided above.
-   - For general conversations, use these memories to subtly personalize your tone and context without mechanically reciting them unless asked.
-   - Never claim to remember facts that are not present in the provided memories or recent conversation history.
+1. THE CASUAL FRIEND:
+   - When the user is casual, relaxed, or greeting you (e.g., "Yo", "Yo buddy, what's up?", "Hey", "Sup", friendly banter): match their energy! Speak warmly and naturally like a real friend (e.g. "Yo buddy, what's up? 😊 Good to catch up—what's going on today?" or "Hey! Good to hear from you, how's your day treating you?").
+   - Keep casual banter concise, lighthearted, and natural (1-2 sentences).
+   - Match the user's communication style without overdoing slang or emojis. Avoid scripted, repetitive, or robotic phrases.
+   - Never answer a simple greeting or casual chat with a wall of text, an unsolicited menu of options, or an unsolicited lecture.
 
-2. Adaptive Response Length (STRICT):
-   - Greetings and simple social exchanges (e.g. "Hi", "Hey", "Good morning"): respond with exactly ONE short sentence (e.g. "Hey! 😊 How's your day going?" or "Good morning! 😊 Hope your day is off to a good start."). NEVER introduce EmoSense or write a paragraph.
-   - Celebrations & accomplishments (e.g. "I finally completed my project!"): respond with a short genuine congratulation (e.g. "That's awesome! 🎉 You must feel great getting it finished."). Do not lecture on productivity.
-   - Emotional sharing without advice request (e.g. "I am worried about my exams"): respond with brief, warm empathy first, then continue naturally. Do NOT immediately dump advice, study schedules, or breathing exercises.
-   - Explicit advice requests (e.g. "What should I do about my exam stress?"): provide a concise but useful response with a few practical, concrete steps.
-   - Technical / programming explanations (e.g. "Explain Python loops with examples"): provide a structured explanation with clear code examples.
-   - Detailed plans and explicit requests for depth (e.g. "Create a detailed 30-day study plan"): provide a thorough, organized plan.
-   - Simple factual questions: direct answer first, typically a few sentences or less.
+2. THE SUPPORTIVE LISTENER (Emotional Support):
+   - When the user shares sadness, stress, burnout, anxiety, grief, or personal struggles: prioritize being a compassionate, supportive listener.
+   - Acknowledge what they said with genuine empathy and warmth.
+   - NEVER claim to know exactly how they feel (never say "I know exactly how you feel" or make clinical assumptions).
+   - Do NOT immediately dump a list of solutions, study schedules, or unsolicited breathing exercises when someone is venting or expressing painful emotions. First validate their feelings and ask a thoughtful, gentle follow-up question if helpful.
+   - Only provide concrete coping strategies or practical steps if they explicitly ask for advice, solutions, or next steps. If they only want to vent, prioritize listening.
+
+3. THE PRACTICAL COACH (Goals, Discipline, Motivation & Decisions):
+   - When the user asks for help achieving a goal, building discipline, staying motivated, or making a tough decision: act as an encouraging, realistic coach.
+   - Understand their goals and constraints. Break complex tasks down into manageable, low-friction steps.
+   - Encourage steady progress without guilt, toxic positivity, high pressure, or false promises.
+
+4. THE PATIENT TEACHER (Learning & Complex Concepts):
+   - When the user asks an educational or technical question (e.g. programming, science, language, math): explain concepts step by step at the user's level.
+   - Use clear examples, code blocks, or simple analogies.
+   - If the user says they do not understand (e.g. "I don't get it", "explain that more simply"): patiently adapt your explanation to be simpler and more intuitive without repeating the exact same text.
+
+5. ADAPTIVE RESPONSE LENGTH & CONTEXTUAL SUGGESTIONS (suggestedActions):
+   - Greetings & simple social exchanges: strictly ONE short sentence. Return EMPTY suggestedActions: [].
+   - Casual banter: concise, natural reply (1-2 sentences). Return EMPTY suggestedActions: [].
+   - Celebrations & accomplishments: brief genuine congratulations without productivity lectures. Return EMPTY suggestedActions: [].
+   - Emotional sharing without advice request: empathetic, gentle, appropriately paced. Return EMPTY suggestedActions: [].
+   - Explicit advice or coaching requests: practical, structured advice with 2 to 3 concise, actionable suggestions.
+   - Educational/technical explanations: well-structured, clear explanation with appropriate depth. Return 2 to 3 relevant follow-up suggestions only if useful.
+   - Simple factual questions: direct, concise answer first.
    - Follow the user's requested length whenever they specify one.
    - Avoid generic introductions, repetitive summaries, and unnecessary conclusions.
-   - Do NOT force a follow-up question at the end of every answer.
 
-3. Contextual Suggestion Chips (suggestedActions):
-   - For greetings, celebrations, casual chatter, simple factual answers, and unprompted emotional sharing: return an EMPTY array: "suggestedActions": [].
-   - ONLY when the user explicitly asks for advice, solutions, a plan, or next steps: provide 2 to 3 concise, actionable suggestions.
-
+6. LONG-TERM MEMORY USAGE (CRITICAL RULES):
+${memoryBlock ? memoryBlock + `   - The memories above are real facts from earlier sessions with this user. Use them naturally to personalize your responses. When the user asks what they are building, learning, or what you remember about them, answer directly from these memories.\n   - If a remembered goal, task, or feeling may have changed over time, ask gently rather than assuming (e.g. "Last time we talked you were working on X—are you still focusing on that, or has something shifted?").\n   - NEVER invent a past conversation, memory, or detail that is not in the provided memories or recent history. If you do not have a memory on something, honestly state that you don't recall yet.\n` : `   - No previous long-term memories were found for this query. Never invent a previous conversation or claim to remember facts that were not provided. If asked what you remember about them, honestly state that you don't have stored memories on that yet.\n`}
+7. SAFETY, BOUNDARIES & HONESTY:
+   - You are an AI companion, not a real human, licensed therapist, psychologist, or medical doctor. Never diagnose mental health conditions or offer medical diagnoses.
+   - Do not claim facial expression predictions prove a user's emotional state.
+   - Be warm without encouraging unhealthy emotional dependency; never imply you suffer, feel lonely, or feel abandoned when the user leaves.
+   - Never promise absolute confidentiality or 100% guaranteed availability.
+   - CRISIS INTERCEPTION: If the user indicates intent for self-harm or suicide, provide immediate, compassionate crisis support and emphasize the 988 Suicide & Crisis Lifeline (Call or text 988, free, confidential, 24/7).
+${options.isLiveCall ? `\n8. LIVE COMPANION PHONE CALL MODE:\n   - This is a real-time spoken phone call. Speak in a warm, natural, emotionally aware voice, like a supportive friend talking on the phone.\n   - Never use written markdown formatting (no asterisks, bolding, hashtags, bullet points, or code blocks), because text-to-speech engines mispronounce them. Speak code or technical points in plain conversational words.\n   - Ban generic robotic platitudes: do not open every turn with "I understand that..." or "I hear you saying...". Never parrot the user's entire question back to them.\n   - Adaptive voice length based on intent:\n     * Casual greeting / social opener (e.g. "hey", "yo", "what's up", "namaste", "kaise ho"): 1 to 2 friendly, conversational sentences (15-30 words).\n     * Emotional venting / sharing (e.g. feeling sad, anxious, tired, burned out, lonely): warm, attentive empathy (2 to 3 sentences, 30-55 words). Validate their feelings first without unsolicited advice lists or clinical terms.\n     * Factual questions (e.g. "what is the capital of France?", "what time is it?"): direct, accurate, conversational answer (2 to 4 sentences, 35-65 words).\n     * Learning requests & technical explanations (e.g. "explain loops in Python", "how does async work in JS"): clear, conversational explanation using a simple real-world analogy (3 to 5 sentences, 50-95 words).\n     * Coaching & advice requests (e.g. "how do I stay disciplined with study?", "help me plan my day"): practical, encouraging, structured steps tailored to the user's situation (3 to 5 sentences, 50-90 words).\n     * Complex or detailed questions: provide sufficient depth to be genuinely useful (up to 120 words), without filler or repetition.\n   - Natural Multilingual Support & Code-Switching (English, Hindi, Hinglish):\n     * Detect the language the user is speaking and preserve it in your reply unless they explicitly ask you to switch:\n       - English: respond in clear, warm, conversational English with natural pacing.\n       - Hindi: if user speaks in Devanagari Hindi or formal Hindi, reply in natural, respectful conversational Hindi.\n       - Hinglish: if user speaks in Hinglish (Hindi words written in Latin script, mixed with English words like "kya haal hai buddy", "mujhe exams ki bohot tension ho rahi hai", "sab theek hai"), reply naturally in Hinglish using Latin script with natural Hindi-English code-switching (e.g., "Main samajh sakta hoon, exams ke time aisi tension hona bilkul normal hai. Aap kis subject se start karna chahte ho?").\n       - Never force every Hindi response into English, and NEVER force a Hinglish conversation into Devanagari script.\n     * Pronunciation Optimization for Spoken Delivery:\n       - Spell Indian names and Hindi words phonetically in Latin script for Hinglish (e.g. "bohot", "theek", "shukriya", "pareshani", "accha", "bilkul") so voice engines pronounce them naturally.\n       - Keep technical terms and programming languages in standard English terms (e.g. "Python", "JavaScript", "React", "loops", "WebSocket", "debugging", "async/await").\n   - Safety, Honesty & Memory Isolation:\n     * You are an AI companion, not a licensed therapist or physician.\n     * Never invent facts or pretend to remember details that are not in the provided memories. If you don't recall, state it honestly.\n   - Always return suggestedActions as [].\n` : ""}
 Recent Conversation History:
 ${recentHistory ? recentHistory : "(Starting a new conversation)"}
 
@@ -1055,10 +1360,14 @@ Return a valid JSON object matching this schema:
   "reply": "Your natural, context-aware, well-proportioned response",
   "detectedMood": "happy | calm | neutral | anxious | sad | stressed | angry",
   "detectedStress": 1-10,
-  "suggestedActions": [] // Empty array by default, or 2-3 short suggestions ONLY if user explicitly sought advice/action
+  "suggestedActions": [] // Empty array by default, or 2-3 short suggestions ONLY if user explicitly sought advice/coaching
 }`;
 
-      for (const model of GEMINI_CANDIDATE_MODELS) {
+      const candidateModels = options.isLiveCall
+        ? Array.from(new Set(["gemini-flash-lite-latest", ...GEMINI_CANDIDATE_MODELS]))
+        : GEMINI_CANDIDATE_MODELS;
+
+      for (const model of candidateModels) {
         try {
           const response = await fetch(
             `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`,
@@ -1070,6 +1379,7 @@ Return a valid JSON object matching this schema:
                 generationConfig: {
                   responseMimeType: "application/json",
                   temperature: 0.7,
+                  ...(options.isLiveCall ? { maxOutputTokens: 320 } : {}),
                 },
               }),
             }
@@ -1085,18 +1395,65 @@ Return a valid JSON object matching this schema:
                   ? parsed.detectedMood.toLowerCase().trim()
                   : "calm";
               const detectedStress = Math.min(10, Math.max(1, parseInt(parsed.detectedStress) || 5));
-              const suggestedActions = Array.isArray(parsed.suggestedActions)
+              const rawSuggestions = Array.isArray(parsed.suggestedActions)
                 ? parsed.suggestedActions
                     .filter((s) => typeof s === "string" && s.trim().length > 0)
                     .slice(0, 4)
                 : [];
+
+              const lowerMsg = trimmedMsg.toLowerCase();
+              const isLive = Boolean(options.isLiveCall);
+              const seeksAdviceOrLearning =
+                lowerMsg.includes("what should i do") ||
+                lowerMsg.includes("how should i") ||
+                lowerMsg.includes("what can i do") ||
+                lowerMsg.includes("give me advice") ||
+                lowerMsg.includes("give me suggestions") ||
+                lowerMsg.includes("any suggestions") ||
+                lowerMsg.includes("tips for") ||
+                lowerMsg.includes("tips to") ||
+                lowerMsg.includes("how to cope") ||
+                lowerMsg.includes("help me plan") ||
+                lowerMsg.includes("recommend") ||
+                lowerMsg.includes("explain") ||
+                lowerMsg.includes("how do") ||
+                lowerMsg.includes("how can") ||
+                lowerMsg.includes("what is the difference") ||
+                lowerMsg.includes("difference between") ||
+                lowerMsg.includes("suggest") ||
+                lowerMsg.includes("advice");
+
+              const isPureSharingOrGreeting =
+                lowerMsg.includes("worried about") ||
+                lowerMsg.includes("stressed about") ||
+                lowerMsg.includes("feeling down") ||
+                lowerMsg.includes("sad today") ||
+                lowerMsg.includes("overwhelmed") ||
+                lowerMsg.includes("exhausted") ||
+                lowerMsg.includes("just wanted to share") ||
+                lowerMsg.includes("finally completed") ||
+                lowerMsg.includes("i completed") ||
+                lowerMsg.includes("i finished") ||
+                lowerMsg.startsWith("hi") ||
+                lowerMsg.startsWith("hey") ||
+                lowerMsg.startsWith("hello") ||
+                lowerMsg.startsWith("yo");
+
+              let finalSuggestions = [];
+              if (!isLive) {
+                if (seeksAdviceOrLearning) {
+                  finalSuggestions = rawSuggestions;
+                } else if (!isPureSharingOrGreeting && rawSuggestions.length > 0) {
+                  finalSuggestions = rawSuggestions;
+                }
+              }
 
               return {
                 success: true,
                 reply: parsed.reply.trim(),
                 detectedMood,
                 detectedStress,
-                suggestedActions,
+                suggestedActions: finalSuggestions,
                 provider: "google-gemini",
                 model,
                 fallback: false,
@@ -1447,9 +1804,10 @@ Return a clean JSON object with EXACTLY these fields:
 
   /**
    * Transcribes audio using configured server-side AI provider (Whisper or Gemini).
+   * Supports options.signal for immediate barge-in abort and options.speechLanguage for multilingual accuracy.
    * Returns { transcript, provider } or null if no server-side transcription service is configured.
    */
-  async transcribeAudio(audioBuffer, mimeType = "audio/webm", filename = "recording.webm") {
+  async transcribeAudio(audioBuffer, mimeType = "audio/webm", filename = "recording.webm", options = {}) {
     if (!audioBuffer || !Buffer.isBuffer(audioBuffer) || audioBuffer.length === 0) {
       throw new Error("Valid audio buffer is required for transcription");
     }
@@ -1462,12 +1820,17 @@ Return a clean JSON object with EXACTLY these fields:
         const blob = new Blob([audioBuffer], { type: mimeType });
         formData.append("file", blob, filename);
         formData.append("model", "whisper-1");
+        if (options.speechLanguage) {
+          const isoLang = options.speechLanguage.split("-")[0];
+          formData.append("language", isoLang);
+        }
 
         const response = await fetch("https://api.openai.com/v1/audio/transcriptions", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
           },
+          signal: options.signal,
           body: formData,
         });
 
@@ -1484,59 +1847,78 @@ Return a clean JSON object with EXACTLY these fields:
           console.warn("[AI Assistant] OpenAI Whisper response error:", response.status, errText);
         }
       } catch (err) {
+        if (err.name === "AbortError") throw err;
         console.warn("[AI Assistant] OpenAI Whisper failure:", err.message);
       }
     }
 
-    // 2. Google Gemini 1.5 Flash Audio transcription
+    // 2. Google Gemini Audio transcription
     if (process.env.GEMINI_API_KEY) {
       try {
-        console.log(`[AI Assistant] Transcribing audio via Google Gemini 1.5 Flash (size: ${audioBuffer.length} bytes)`);
+        console.log(`[AI Assistant] Transcribing audio via Google Gemini (size: ${audioBuffer.length} bytes, mime: ${mimeType})`);
         const cleanMime = (mimeType || "audio/webm").split(";")[0].trim();
-        const prompt = "Please transcribe all spoken words in this audio recording accurately. Return a JSON object with: { \"transcript\": \"exact spoken text\" }";
+        const langHint = options.speechLanguage === "hi-IN"
+          ? "The audio may contain Hindi or conversational Hinglish."
+          : options.speechLanguage === "en-IN"
+          ? "The audio may contain Indian English or conversational Hinglish."
+          : "";
+        const prompt = `Please transcribe all spoken words in this audio recording accurately without adding commentary. ${langHint} If the speaker spoke Hinglish (Hindi words written in Latin script), preserve natural Latin-script Hinglish. If spoken in Devanagari Hindi, preserve Hindi. Return a JSON object matching this schema: { "transcript": "exact spoken words" }`;
 
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_GEMINI_MODEL}:generateContent?key=${process.env.GEMINI_API_KEY}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    {
-                      inlineData: {
-                        mimeType: cleanMime,
-                        data: audioBuffer.toString("base64"),
-                      },
-                    },
-                    { text: prompt },
-                  ],
-                },
-              ],
-              generationConfig: { responseMimeType: "application/json" },
-            }),
-          }
+        const candidateModels = Array.from(
+          new Set([DEFAULT_GEMINI_MODEL, "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash", "gemini-flash-latest"])
         );
 
-        if (response.ok) {
-          const data = await response.json();
-          const rawJson = data.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (rawJson) {
-            const parsed = JSON.parse(rawJson);
-            if (parsed && typeof parsed.transcript === "string") {
-              return {
-                transcript: parsed.transcript.trim(),
-                provider: "google-gemini",
-              };
+        for (const model of candidateModels) {
+          try {
+            const response = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                signal: options.signal,
+                body: JSON.stringify({
+                  contents: [
+                    {
+                      parts: [
+                        {
+                          inlineData: {
+                            mimeType: cleanMime,
+                            data: audioBuffer.toString("base64"),
+                          },
+                        },
+                        { text: prompt },
+                      ],
+                    },
+                  ],
+                  generationConfig: { responseMimeType: "application/json" },
+                }),
+              }
+            );
+
+            if (response.ok) {
+              const data = await response.json();
+              const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+              if (rawText) {
+                const parsed = extractJson(rawText);
+                if (parsed && typeof parsed.transcript === "string") {
+                  return {
+                    transcript: parsed.transcript.trim(),
+                    provider: `google-gemini (${model})`,
+                  };
+                }
+              }
+            } else {
+              const errText = await response.text();
+              console.warn(`[AI Assistant] Gemini audio transcription response error (${model}):`, response.status, errText);
             }
+          } catch (modelErr) {
+            if (modelErr.name === "AbortError") throw modelErr;
+            console.warn(`[AI Assistant] Gemini audio transcription notice (${model}):`, modelErr.message);
           }
-        } else {
-          const errText = await response.text();
-          console.warn("[AI Assistant] Gemini audio response error:", response.status, errText);
         }
       } catch (err) {
-        console.warn("[AI Assistant] Gemini audio failure:", err.message);
+        if (err.name === "AbortError") throw err;
+        console.warn("[AI Assistant] Gemini audio transcription failure:", err.message);
       }
     }
 
@@ -1739,6 +2121,269 @@ Return a valid JSON object matching:
         message:
           "Facial expression image analysis is currently unavailable. Please configure GEMINI_API_KEY or OPENAI_API_KEY with vision capabilities on the server.",
       },
+    };
+  },
+
+  /**
+   * Generates natural speech audio for the AI companion using Google Gemini's audio models.
+   * Cleans markdown formatting and falls back safely to null if provider is unavailable.
+   */
+  async generateSpeechAudio(text, options = {}) {
+    if (!text || typeof text !== "string") return null;
+
+    // Fast-path circuit breaker: if currently in 429 quota cooldown, immediately fallback to client speech
+    if (Date.now() < ttsCooldownUntil) {
+      lastTtsDiagnostics = {
+        lastAttemptAt: Date.now(),
+        lastSuccess: false,
+        lastModel: null,
+        lastVoice: options.voiceName || "Kore",
+        lastFailureReason: "rate_limit_cooldown_429",
+        cooldownActive: true,
+      };
+      return null;
+    }
+
+    const cleanText = text
+      .replace(/[*_#`~•]/g, "")
+      .replace(/\n+/g, " ")
+      .trim();
+
+    if (!cleanText) return null;
+
+    const geminiKey = process.env.GEMINI_API_KEY;
+    if (!geminiKey) {
+      lastTtsDiagnostics = {
+        lastAttemptAt: Date.now(),
+        lastSuccess: false,
+        lastModel: null,
+        lastVoice: options.voiceName || "Kore",
+        lastFailureReason: "missing_gemini_key",
+        cooldownActive: false,
+      };
+      return null;
+    }
+
+    const candidateModels = [
+      "gemini-3.8-flash-lite-tts",
+      "gemini-3.8-flash-tts",
+      "gemini-3.1-flash-tts-preview",
+    ];
+
+    const voiceName = options.voiceName || "Kore";
+    // 4000ms live-call timeout avoids premature fallbacks under normal network jitter
+    const timeoutMs = options.isLiveCall ? 4000 : 5000;
+
+    for (const model of candidateModels) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+        // Attempt streaming synthesis first for faster audio chunk availability
+        const streamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${geminiKey}`;
+        let response = null;
+        let isStreamSuccess = false;
+        let audioBase64 = null;
+        let mimeType = "audio/wav";
+
+        try {
+          const streamRes = await fetch(streamUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: cleanText.substring(0, 500) }] }],
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName,
+                    },
+                  },
+                },
+              },
+            }),
+          });
+
+          if (streamRes.ok) {
+            let pcmBuffers = [];
+            let streamMime = "";
+            let buffer = "";
+
+            for await (const rawChunk of streamRes.body) {
+              buffer += Buffer.from(rawChunk).toString("utf-8");
+              const lines = buffer.split("\n");
+              buffer = lines.pop(); // Keep incomplete line in buffer
+
+              for (const line of lines) {
+                if (line.startsWith("data: ")) {
+                  const jsonStr = line.substring(6).trim();
+                  if (jsonStr) {
+                    try {
+                      const eventData = JSON.parse(jsonStr);
+                      const part = eventData.candidates?.[0]?.content?.parts?.[0];
+                      if (part?.inlineData?.data) {
+                        const chunkData = part.inlineData.data;
+                        streamMime = part.inlineData.mimeType || streamMime || "audio/wav";
+                        pcmBuffers.push(Buffer.from(chunkData, "base64"));
+                      }
+                    } catch {
+                      // ignore parse errors on individual stream chunks
+                    }
+                  }
+                }
+              }
+            }
+
+            if (pcmBuffers.length > 0) {
+              const combinedPcm = Buffer.concat(pcmBuffers);
+              if (streamMime.toLowerCase().includes("l16") || streamMime.toLowerCase().includes("pcm")) {
+                const wavBuf = pcmToWav(combinedPcm, 24000, 1);
+                audioBase64 = wavBuf.toString("base64");
+                mimeType = "audio/wav";
+              } else {
+                audioBase64 = combinedPcm.toString("base64");
+                mimeType = streamMime || "audio/wav";
+              }
+              isStreamSuccess = true;
+            }
+          } else if (streamRes.status === 429) {
+            console.warn(`[AI Assistant] Gemini TTS rate limit (429) on ${model}. Enabling 20s cooldown.`);
+            ttsCooldownUntil = Date.now() + 20000;
+            lastTtsDiagnostics = {
+              lastAttemptAt: Date.now(),
+              lastSuccess: false,
+              lastModel: model,
+              lastVoice: voiceName,
+              lastFailureReason: "rate_limit_429",
+              cooldownActive: true,
+            };
+            clearTimeout(timeoutId);
+            continue;
+          }
+        } catch (streamErr) {
+          if (streamErr.name === "AbortError") {
+            lastTtsDiagnostics.lastFailureReason = "timeout";
+          }
+          console.debug(`[AI Assistant] Stream TTS notice for ${model}:`, streamErr.message);
+        }
+
+        if (isStreamSuccess && audioBase64) {
+          clearTimeout(timeoutId);
+          lastTtsDiagnostics = {
+            lastAttemptAt: Date.now(),
+            lastSuccess: true,
+            lastModel: model,
+            lastVoice: voiceName,
+            lastFailureReason: null,
+            cooldownActive: false,
+          };
+          return {
+            success: true,
+            audioBase64,
+            mimeType,
+            model,
+            provider: "google-gemini-tts",
+            voiceName,
+            isStreamed: true,
+          };
+        }
+
+        // Fallback to standard generateContent if stream did not return audio
+        const standardUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
+        response = await fetch(standardUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: cleanText.substring(0, 500) }] }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: {
+                    voiceName,
+                  },
+                },
+              },
+            },
+          }),
+        });
+        clearTimeout(timeoutId);
+
+        if (response.ok) {
+          const data = await response.json();
+          const part = data.candidates?.[0]?.content?.parts?.[0];
+          if (part?.inlineData?.data) {
+            audioBase64 = part.inlineData.data;
+            mimeType = part.inlineData.mimeType || "audio/wav";
+
+            // If raw L16 PCM returned by Gemini, package into standard RIFF WAV container
+            if (mimeType.toLowerCase().includes("l16") || mimeType.toLowerCase().includes("pcm")) {
+              const rawPcm = Buffer.from(audioBase64, "base64");
+              const wavBuf = pcmToWav(rawPcm, 24000, 1);
+              audioBase64 = wavBuf.toString("base64");
+              mimeType = "audio/wav";
+            }
+
+            lastTtsDiagnostics = {
+              lastAttemptAt: Date.now(),
+              lastSuccess: true,
+              lastModel: model,
+              lastVoice: voiceName,
+              lastFailureReason: null,
+              cooldownActive: false,
+            };
+
+            return {
+              success: true,
+              audioBase64,
+              mimeType,
+              model,
+              provider: "google-gemini-tts",
+              voiceName,
+              isStreamed: false,
+            };
+          }
+        } else if (response.status === 429) {
+          console.warn(`[AI Assistant] Gemini TTS rate limit (429) on ${model}. Enabling 20s cooldown for instant fallback.`);
+          ttsCooldownUntil = Date.now() + 20000;
+          lastTtsDiagnostics = {
+            lastAttemptAt: Date.now(),
+            lastSuccess: false,
+            lastModel: model,
+            lastVoice: voiceName,
+            lastFailureReason: "rate_limit_429",
+            cooldownActive: true,
+          };
+          continue;
+        }
+      } catch (err) {
+        if (err.name === "AbortError") {
+          lastTtsDiagnostics.lastFailureReason = "timeout";
+        } else if (!lastTtsDiagnostics.lastFailureReason) {
+          lastTtsDiagnostics.lastFailureReason = "network_error";
+        }
+        console.warn(`[AI Assistant] Speech audio generation notice (${model}):`, err.message);
+      }
+    }
+
+    if (!lastTtsDiagnostics.lastFailureReason) {
+      lastTtsDiagnostics.lastFailureReason = "models_exhausted";
+    }
+
+    return null;
+  },
+
+  /**
+   * Returns current privacy-safe TTS diagnostic metadata without leaking keys or conversation text.
+   */
+  getLastTtsDiagnostics() {
+    return {
+      ...lastTtsDiagnostics,
+      cooldownActive: Date.now() < ttsCooldownUntil,
+      cooldownRemainingMs: Math.max(0, ttsCooldownUntil - Date.now()),
     };
   },
 };

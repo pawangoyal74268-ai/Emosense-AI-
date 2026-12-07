@@ -23,6 +23,13 @@ export default defineConfig({
         target: "http://localhost:5000",
         changeOrigin: true,
         secure: false,
+        ws: true,
+        configure: (proxy) => {
+          proxy.on("error", (err) => {
+            if (err && err.code === "ECONNRESET") return;
+            console.warn("[vite ws proxy]", err?.message || err);
+          });
+        },
       },
     },
   },

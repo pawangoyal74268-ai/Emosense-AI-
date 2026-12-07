@@ -603,6 +603,102 @@ export async function clearAllUserMemories(userId) {
   return result.count;
 }
 
+/**
+ * Default AI Companion Voice Settings
+ */
+export const DEFAULT_VOICE_SETTINGS = {
+  voiceGender: "female",
+  geminiVoice: "Kore",
+  speakingStyle: "natural",
+  englishAccent: "auto",
+  speechSpeed: 1.0,
+};
+
+/**
+ * Retrieves persisted voice settings for an authenticated user.
+ */
+export async function getUserVoiceSettings(userId) {
+  if (!userId) return { ...DEFAULT_VOICE_SETTINGS };
+  try {
+    const memory = await prisma.userMemory.findFirst({
+      where: {
+        userId,
+        category: "preference",
+        content: { startsWith: "voice_settings:" },
+      },
+      orderBy: { updatedAt: "desc" },
+    });
+
+    if (memory && memory.content) {
+      const raw = memory.content.replace(/^voice_settings:/, "").trim();
+      const parsed = JSON.parse(raw);
+      return {
+        ...DEFAULT_VOICE_SETTINGS,
+        ...parsed,
+      };
+    }
+  } catch (err) {
+    console.warn("[MemoryService] Failed to load voice settings for user:", err.message);
+  }
+  return { ...DEFAULT_VOICE_SETTINGS };
+}
+
+/**
+ * Persists updated voice settings for an authenticated user.
+ */
+export async function setUserVoiceSettings(userId, settings = {}) {
+  if (!userId) return { ...DEFAULT_VOICE_SETTINGS, ...settings };
+  const safeSettings = {
+    voiceGender: settings.voiceGender === "male" ? "male" : "female",
+    geminiVoice: ["Aoede", "Kore", "Puck", "Charon", "Fenrir"].includes(settings.geminiVoice)
+      ? settings.geminiVoice
+      : (settings.voiceGender === "male" ? "Puck" : "Kore"),
+    speakingStyle: ["natural", "warm", "professional"].includes(settings.speakingStyle)
+      ? settings.speakingStyle
+      : "natural",
+    englishAccent: ["auto", "en-IN", "en-US", "en-GB"].includes(settings.englishAccent)
+      ? settings.englishAccent
+      : "auto",
+    speechSpeed: typeof settings.speechSpeed === "number" && settings.speechSpeed >= 0.7 && settings.speechSpeed <= 1.3
+      ? settings.speechSpeed
+      : 1.0,
+  };
+
+  const content = `voice_settings:${JSON.stringify(safeSettings)}`;
+
+  try {
+    const existing = await prisma.userMemory.findFirst({
+      where: {
+        userId,
+        category: "preference",
+        content: { startsWith: "voice_settings:" },
+      },
+    });
+
+    if (existing) {
+      await prisma.userMemory.update({
+        where: { id: existing.id },
+        data: {
+          content,
+          updatedAt: new Date(),
+        },
+      });
+    } else {
+      await prisma.userMemory.create({
+        data: {
+          userId,
+          category: "preference",
+          content,
+        },
+      });
+    }
+  } catch (err) {
+    console.warn("[MemoryService] Failed to persist voice settings for user:", err.message);
+  }
+
+  return safeSettings;
+}
+
 export default {
   getRelevantMemories,
   detectForgetIntent,
@@ -613,4 +709,7 @@ export default {
   deleteUserMemory,
   clearAllUserMemories,
   isSensitiveMemory,
+  getUserVoiceSettings,
+  setUserVoiceSettings,
+  DEFAULT_VOICE_SETTINGS,
 };

@@ -1,39 +1,34 @@
 // EmoSense AI — Independent API Client
 // Supports HTTP-only cookie authentication + optional Bearer token fallback.
 
-const TOKEN_STORAGE_KEY = "emosense_auth_token";
+// Clean up any legacy localStorage token from earlier versions to protect against XSS
+try {
+  if (typeof window !== "undefined" && window.localStorage) {
+    window.localStorage.removeItem("emosense_auth_token");
+  }
+} catch {}
 
 // Determine API base URL:
-// In development, uses relative '/api' proxied by Vite directly to http://localhost:5000,
+// In development, uses relative '/api' proxied by Vite directly to backend,
 // ensuring seamless same-origin cookies and avoiding hostname/port cross-origin mismatch.
-// Can also be explicitly set via VITE_API_BASE_URL (e.g. http://localhost:5000/api).
+// Can also be explicitly configured via VITE_API_BASE_URL in production.
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
 
+// Pure in-memory session token storage (never stored in localStorage to prevent XSS credential exfiltration)
+let memoryToken = null;
+
 export const tokenStorage = {
-  get: () => {
-    try {
-      return localStorage.getItem(TOKEN_STORAGE_KEY);
-    } catch {
-      return null;
-    }
-  },
+  get: () => memoryToken,
   set: (token) => {
-    try {
-      if (token) {
-        localStorage.setItem(TOKEN_STORAGE_KEY, token);
-      } else {
-        localStorage.removeItem(TOKEN_STORAGE_KEY);
-      }
-    } catch {
-      // Ignore storage errors in restricted iframe/incognito
-    }
+    memoryToken = token || null;
   },
   clear: () => {
+    memoryToken = null;
     try {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.removeItem("emosense_auth_token");
+      }
+    } catch {}
   },
 };
 
@@ -288,6 +283,17 @@ export const apiClient = {
     delete: (id) => apiClient.delete(`/memory/${id}`),
     clearAll: () => apiClient.delete("/memory"),
   },
+
+  // Voice Identity & Settings API methods
+  voice: {
+    getSettings: () => apiClient.get("/auth/voice-settings"),
+    updateSettings: (data) => apiClient.put("/auth/voice-settings", data),
+    getPreview: ({ voiceName, text, speechLanguage }) =>
+      apiClient.post("/auth/voice-preview", { voiceName, text, speechLanguage }),
+  },
+
+  // Token helper directly on apiClient
+  getToken: () => tokenStorage.get(),
 };
 
 export default apiClient;

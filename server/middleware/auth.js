@@ -2,8 +2,52 @@
 import jwt from "jsonwebtoken";
 import prisma from "../db.js";
 
-const JWT_SECRET = process.env.JWT_SECRET || "emosense_local_dev_jwt_secret_key_2026";
 export const COOKIE_NAME = "emosense_token";
+const DEV_FALLBACK_JWT_SECRET = "emosense_local_dev_jwt_secret_key_2026_do_not_use_in_prod";
+
+/**
+ * Validates and retrieves the JWT secret.
+ * Enforces high-entropy secret in production (fails fast without logging secret value).
+ */
+export function getJwtSecret() {
+  const secret = process.env.JWT_SECRET;
+  const isProduction = process.env.NODE_ENV === "production";
+
+  if (!secret) {
+    if (isProduction) {
+      throw new Error(
+        "FATAL SECURITY CONFIGURATION: JWT_SECRET environment variable is missing in production mode. Refusing to start."
+      );
+    }
+    return DEV_FALLBACK_JWT_SECRET;
+  }
+
+  if (isProduction && secret.length < 32) {
+    throw new Error(
+      "FATAL SECURITY CONFIGURATION: JWT_SECRET must be at least 32 characters long in production mode for cryptographic safety."
+    );
+  }
+
+  if (
+    isProduction &&
+    (secret === DEV_FALLBACK_JWT_SECRET ||
+      secret.includes("local_dev") ||
+      secret === "emosense_local_dev_jwt_secret_key_2026")
+  ) {
+    throw new Error(
+      "FATAL SECURITY CONFIGURATION: Insecure development JWT_SECRET detected in production mode. You must provide a unique, cryptographically random secret in your hosting environment."
+    );
+  }
+
+  return secret;
+}
+
+/**
+ * Validates authentication configuration on startup.
+ */
+export function validateAuthConfig() {
+  getJwtSecret();
+}
 
 /**
  * Strips sensitive fields (like passwordHash) from user object
@@ -23,7 +67,7 @@ export function generateToken(user) {
       userId: user.id,
       email: user.email,
     },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: "7d" }
   );
 }
@@ -32,10 +76,13 @@ export function generateToken(user) {
  * Sets an HTTP-only secure cookie containing the authentication JWT
  */
 export function setAuthCookie(res, token) {
+  const isProduction = process.env.NODE_ENV === "production";
+  const sameSiteSetting = process.env.COOKIE_SAME_SITE || "lax";
+
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "strict" : "lax",
+    secure: isProduction,
+    sameSite: isProduction ? sameSiteSetting : "lax",
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in milliseconds
     path: "/",
   });
@@ -45,10 +92,13 @@ export function setAuthCookie(res, token) {
  * Clears the authentication HTTP-only cookie
  */
 export function clearAuthCookie(res) {
+  const isProduction = process.env.NODE_ENV === "production";
+  const sameSiteSetting = process.env.COOKIE_SAME_SITE || "lax";
+
   res.clearCookie(COOKIE_NAME, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "strict" : "lax",
+    secure: isProduction,
+    sameSite: isProduction ? sameSiteSetting : "lax",
     path: "/",
   });
 }
@@ -56,7 +106,7 @@ export function clearAuthCookie(res) {
 /**
  * Extracts JWT token from either HTTP-only cookie or Bearer Authorization header
  */
-function extractToken(req) {
+export function extractToken(req) {
   if (req.cookies && req.cookies[COOKIE_NAME]) {
     return req.cookies[COOKIE_NAME];
   }
@@ -86,7 +136,7 @@ export async function requireAuth(req, res, next) {
 
     let decoded;
     try {
-      decoded = jwt.verify(token, JWT_SECRET);
+      decoded = jwt.verify(token, getJwtSecret());
     } catch (err) {
       // Clear invalid cookie if present
       clearAuthCookie(res);
@@ -135,7 +185,7 @@ export async function optionalAuth(req, res, next) {
     }
 
     try {
-      const decoded = jwt.verify(token, JWT_SECRET);
+      const decoded = jwt.verify(token, getJwtSecret());
       const user = await prisma.user.findUnique({
         where: { id: decoded.userId },
       });
@@ -156,3 +206,4 @@ export async function optionalAuth(req, res, next) {
     next(error);
   }
 }
+
